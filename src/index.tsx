@@ -92,6 +92,50 @@ app.use('*', async (c, next) => {
         )
       `).run()
 
+      // Projects tables
+      await c.env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS projects (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          slug TEXT UNIQUE NOT NULL,
+          category TEXT NOT NULL DEFAULT 'Residential',
+          location TEXT,
+          year TEXT,
+          description TEXT,
+          short_desc TEXT,
+          status TEXT NOT NULL DEFAULT 'published',
+          is_featured INTEGER NOT NULL DEFAULT 0,
+          display_order INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run()
+      await c.env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS project_images (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id INTEGER NOT NULL,
+          image_url TEXT NOT NULL,
+          caption TEXT,
+          alt_text TEXT,
+          is_cover INTEGER NOT NULL DEFAULT 0,
+          display_order INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        )
+      `).run()
+      await c.env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS gallery_images (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          image_url TEXT NOT NULL,
+          caption TEXT,
+          alt_text TEXT,
+          category TEXT NOT NULL DEFAULT 'General',
+          is_featured INTEGER NOT NULL DEFAULT 0,
+          display_order INTEGER NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run()
+
       // Seed default admin if not exists
       const adminCount = await c.env.DB.prepare('SELECT COUNT(*) as count FROM admin_users').first()
       if ((adminCount as any)?.count === 0) {
@@ -165,6 +209,91 @@ app.use('*', async (c, next) => {
               `INSERT INTO section_images (section_id, image_url, caption, alt_text, is_featured, display_order) VALUES (?, ?, ?, ?, ?, ?)`
             ).bind(gallerySection.id, url, caption, alt, featured, i + 1).run()
           }
+        }
+      }
+
+      // Seed projects if not exists
+      const projectCount = await c.env.DB.prepare('SELECT COUNT(*) as count FROM projects').first()
+      if ((projectCount as any)?.count === 0) {
+        const defaultProjects = [
+          { title: 'The Hudson Penthouse', slug: 'hudson-penthouse', category: 'Residential', location: 'New York, NY', year: '2024', short_desc: 'Full-floor penthouse reimagined with bespoke joinery and organic textures.', description: 'A stunning full-floor penthouse transformation on the Upper West Side. We reimagined every square foot of this 4,200 sq ft residence with bespoke joinery, custom furniture, and a warm neutral palette punctuated by organic textures and curated art.', status: 'published', is_featured: 1, display_order: 1 },
+          { title: 'Hartwell & Co. HQ', slug: 'hartwell-hq', category: 'Commercial', location: 'Manhattan, NY', year: '2023', short_desc: 'A 12,000 sq ft HQ balancing heritage and innovation across collaboration zones.', description: 'A 12,000 sq ft corporate headquarters designed to reflect the firm\'s heritage while inspiring the next generation of talent. Distinct zones for focused work, collaboration, and client entertainment unified by walnut, smoked brass, and woven textiles.', status: 'published', is_featured: 1, display_order: 2 },
+          { title: 'Casa Marchetti', slug: 'casa-marchetti', category: 'Residential', location: 'Tribeca, NY', year: '2023', short_desc: 'A Tribeca townhouse blending 1890s bones with Italian elegance and Calacatta marble.', description: 'This Tribeca townhouse renovation blended Italian elegance with New York energy. We preserved the building\'s 1890s bones while introducing a contemporary interior language of limewashed walls, Calacatta marble, and vintage Italian furnishings.', status: 'published', is_featured: 0, display_order: 3 },
+          { title: 'The Rosewood Hotel', slug: 'rosewood-hotel', category: 'Hospitality', location: 'Brooklyn, NY', year: '2024', short_desc: '30 individually designed rooms weaving Brooklyn\'s industrial heritage into every detail.', description: 'Thirty individually designed rooms, a lobby bar, and rooftop terrace for this boutique hotel in Williamsburg. Each floor tells a chapter of Brooklyn\'s industrial heritage through custom murals, reclaimed materials, and artist-commissioned pieces.', status: 'published', is_featured: 1, display_order: 4 },
+          { title: 'Sky Loft — FiDi', slug: 'sky-loft', category: 'Residential', location: 'New York, NY', year: '2022', short_desc: 'A sophisticated urban retreat with dark oak, concrete, and smart-home technology.', description: 'A bachelor pad reimagined as a sophisticated urban retreat. Dark oak floors, concrete accents, and a monochromatic art collection create a dramatic backdrop for entertaining with integrated smart-home technology throughout.', status: 'published', is_featured: 0, display_order: 5 },
+          { title: 'Maison Duval', slug: 'maison-duval', category: 'Residential', location: 'East Hampton, NY', year: '2022', short_desc: 'A Hamptons home designed for effortless indoor-outdoor living with a relaxed luxe aesthetic.', description: 'A Hamptons summer home designed for effortless indoor-outdoor living. Bleached oak floors run throughout the open-plan ground floor, connecting kitchen, dining, and living areas to a wraparound deck and pool.', status: 'published', is_featured: 0, display_order: 6 },
+        ]
+        const projectImages: Record<string, [string, string, string, number][]> = {
+          'hudson-penthouse': [
+            ['https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=900&q=80', 'Main Living Area', 'Penthouse living room', 1],
+            ['https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=900&q=80', 'Master Bedroom', 'Serene master bedroom', 0],
+            ['https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=900&q=80', 'Home Study', 'Elegant home study', 0],
+            ['https://images.unsplash.com/photo-1571508601891-ca5e7a713859?w=900&q=80', 'Master Bathroom', 'Spa-inspired bathroom', 0],
+          ],
+          'hartwell-hq': [
+            ['https://images.unsplash.com/photo-1497366216548-37526070297c?w=900&q=80', 'Reception', 'Corporate reception', 1],
+            ['https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900&q=80', 'Boardroom', 'Executive boardroom', 0],
+            ['https://images.unsplash.com/photo-1600508774634-4e11d34730e2?w=900&q=80', 'Open Workspace', 'Collaborative workspace', 0],
+          ],
+          'casa-marchetti': [
+            ['https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=900&q=80', 'Kitchen', 'Calacatta marble kitchen', 1],
+            ['https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=900&q=80', 'Dining Room', 'Formal dining room', 0],
+            ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=900&q=80', 'Reading Nook', 'Cosy reading nook', 0],
+          ],
+          'rosewood-hotel': [
+            ['https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=900&q=80', 'Lobby Bar', 'Intimate lobby bar', 1],
+            ['https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=900&q=80', 'Guest Suite', 'Designed guest suite', 0],
+            ['https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?w=900&q=80', 'Rooftop', 'Rooftop terrace', 0],
+          ],
+          'sky-loft': [
+            ['https://images.unsplash.com/photo-1600210492493-0946911123ea?w=900&q=80', 'Living Room', 'Dramatic living space', 1],
+            ['https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=900&q=80', 'Bedroom', 'Moody bedroom', 0],
+          ],
+          'maison-duval': [
+            ['https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900&q=80', 'Exterior', 'Hamptons exterior', 1],
+            ['https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?w=900&q=80', 'Living Room', 'Open-plan living', 0],
+            ['https://images.unsplash.com/photo-1559599101-f09722fb4948?w=900&q=80', 'Study', 'Light-filled study', 0],
+          ],
+        }
+        for (const p of defaultProjects) {
+          const res = await c.env.DB.prepare(
+            `INSERT OR IGNORE INTO projects (title,slug,category,location,year,description,short_desc,status,is_featured,display_order) VALUES(?,?,?,?,?,?,?,?,?,?)`
+          ).bind(p.title,p.slug,p.category,p.location,p.year,p.description,p.short_desc,p.status,p.is_featured,p.display_order).run()
+          const proj = await c.env.DB.prepare('SELECT id FROM projects WHERE slug=?').bind(p.slug).first()
+          if (proj && projectImages[p.slug]) {
+            const imgs = projectImages[p.slug]
+            for (let i = 0; i < imgs.length; i++) {
+              const [url, cap, alt, isCover] = imgs[i]
+              await c.env.DB.prepare(
+                `INSERT OR IGNORE INTO project_images (project_id,image_url,caption,alt_text,is_cover,display_order) VALUES(?,?,?,?,?,?)`
+              ).bind(proj.id,url,cap,alt,isCover,i+1).run()
+            }
+          }
+        }
+      }
+
+      // Seed gallery images if not exists
+      const galleryCount = await c.env.DB.prepare('SELECT COUNT(*) as count FROM gallery_images').first()
+      if ((galleryCount as any)?.count === 0) {
+        const galleryImgs = [
+          ['https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=800&q=80','Modern Living Room','Modern minimalist living room','Living Rooms',1],
+          ['https://images.unsplash.com/photo-1600210492493-0946911123ea?w=800&q=80','Bright Open Plan','Bright open-plan living','Living Rooms',0],
+          ['https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?w=800&q=80','Lounge Corner','Warm lounge corner','Living Rooms',0],
+          ['https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800&q=80','Marble Kitchen','Contemporary kitchen','Kitchens',1],
+          ['https://images.unsplash.com/photo-1556909172-54557c7e4fb7?w=800&q=80','Kitchen Island','Statement kitchen island','Kitchens',0],
+          ['https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=800&q=80','Master Bedroom','Serene master bedroom','Bedrooms',1],
+          ['https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=800&q=80','Bedroom Suite','Luxurious bedroom suite','Bedrooms',0],
+          ['https://images.unsplash.com/photo-1571508601891-ca5e7a713859?w=800&q=80','Spa Bathroom','Spa-like bathroom','Bathrooms',1],
+          ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800&q=80','Reading Nook','Warm reading nook','Details',0],
+          ['https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=800&q=80','Home Office','Elegant home office','Details',0],
+          ['https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80','Exterior','Modern home exterior','Exteriors',1],
+          ['https://images.unsplash.com/photo-1616137466211-f939a420be84?w=800&q=80','Staircase','Sculptural staircase','Details',0],
+        ]
+        for (let i = 0; i < galleryImgs.length; i++) {
+          const [url,cap,alt,cat,feat] = galleryImgs[i]
+          await c.env.DB.prepare(
+            `INSERT OR IGNORE INTO gallery_images (image_url,caption,alt_text,category,is_featured,display_order) VALUES(?,?,?,?,?,?)`
+          ).bind(url,cap,alt,cat,feat,i+1).run()
         }
       }
 

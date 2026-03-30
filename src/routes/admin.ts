@@ -10,6 +10,12 @@ import {
   adminMessagesPage,
   adminSettingsPage
 } from '../templates/admin'
+import {
+  adminProjectsPage,
+  adminProjectEditPage,
+  adminProjectImagesPage
+} from '../templates/adminProjects'
+import { adminGalleryPage } from '../templates/adminGallery'
 
 type Bindings = { DB: D1Database }
 type Variables = { adminUser: { id: number; name: string; email: string } }
@@ -81,11 +87,13 @@ app.get('/dashboard', adminAuth, async (c) => {
   const db = c.env.DB
   const user = c.get('adminUser')
 
-  const [sectionsCount, imagesCount, publishedCount, messagesCount, recentMessages] = await Promise.all([
+  const [sectionsCount, imagesCount, publishedCount, messagesCount, projectsCount, galleryCount, recentMessages] = await Promise.all([
     db.prepare("SELECT COUNT(*) as count FROM sections").first(),
     db.prepare("SELECT COUNT(*) as count FROM section_images").first(),
     db.prepare("SELECT COUNT(*) as count FROM sections WHERE status = 'published'").first(),
     db.prepare("SELECT COUNT(*) as count FROM contact_messages WHERE is_read = 0").first(),
+    db.prepare("SELECT COUNT(*) as count FROM projects").first(),
+    db.prepare("SELECT COUNT(*) as count FROM gallery_images").first(),
     db.prepare("SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 5").all()
   ])
 
@@ -94,6 +102,8 @@ app.get('/dashboard', adminAuth, async (c) => {
     images: (imagesCount as any)?.count || 0,
     published: (publishedCount as any)?.count || 0,
     unreadMessages: (messagesCount as any)?.count || 0,
+    projects: (projectsCount as any)?.count || 0,
+    galleryImages: (galleryCount as any)?.count || 0,
   }
 
   return c.html(adminDashboardPage(user, stats, recentMessages.results || []))
@@ -137,6 +147,62 @@ app.get('/sections/:id/images', adminAuth, async (c) => {
   ])
   if (!section) return c.redirect('/admin/sections')
   return c.html(adminImagesPage(user, section, images.results || []))
+})
+
+// ── Projects ──────────────────────────────────────────────────────────────────
+
+app.get('/projects', adminAuth, async (c) => {
+  const db = c.env.DB
+  const user = c.get('adminUser')
+  const projects = await db.prepare(
+    `SELECT p.*, 
+      COUNT(pi.id) as image_count,
+      (SELECT image_url FROM project_images pi2 WHERE pi2.project_id = p.id AND pi2.is_cover = 1 LIMIT 1) as cover_url
+     FROM projects p 
+     LEFT JOIN project_images pi ON p.id = pi.project_id 
+     GROUP BY p.id 
+     ORDER BY p.display_order ASC, p.created_at DESC`
+  ).all()
+  return c.html(adminProjectsPage(user, projects.results || []))
+})
+
+app.get('/projects/new', adminAuth, (c) => {
+  const user = c.get('adminUser')
+  return c.html(adminProjectEditPage(user, null))
+})
+
+app.get('/projects/:id/edit', adminAuth, async (c) => {
+  const db = c.env.DB
+  const user = c.get('adminUser')
+  const [project, imgCount] = await Promise.all([
+    db.prepare('SELECT * FROM projects WHERE id = ?').bind(c.req.param('id')).first(),
+    db.prepare('SELECT COUNT(*) as count FROM project_images WHERE project_id = ?').bind(c.req.param('id')).first()
+  ])
+  if (!project) return c.redirect('/admin/projects')
+  return c.html(adminProjectEditPage(user, { ...project, image_count: (imgCount as any)?.count || 0 }))
+})
+
+app.get('/projects/:id/images', adminAuth, async (c) => {
+  const db = c.env.DB
+  const user = c.get('adminUser')
+  const projectId = c.req.param('id')
+  const [project, images] = await Promise.all([
+    db.prepare('SELECT * FROM projects WHERE id = ?').bind(projectId).first(),
+    db.prepare('SELECT * FROM project_images WHERE project_id = ? ORDER BY display_order ASC').bind(projectId).all()
+  ])
+  if (!project) return c.redirect('/admin/projects')
+  return c.html(adminProjectImagesPage(user, project, images.results || []))
+})
+
+// ── Gallery ───────────────────────────────────────────────────────────────────
+
+app.get('/gallery', adminAuth, async (c) => {
+  const db = c.env.DB
+  const user = c.get('adminUser')
+  const images = await db.prepare(
+    'SELECT * FROM gallery_images ORDER BY display_order ASC, created_at DESC'
+  ).all()
+  return c.html(adminGalleryPage(user, images.results || []))
 })
 
 // ── Messages ──────────────────────────────────────────────────────────────────
@@ -356,6 +422,188 @@ app.post('/api/change-password', apiAuth, async (c) => {
     return c.json({ success: true })
   } catch (e: any) {
     return c.json({ error: 'Failed to change password' }, 500)
+  }
+})
+
+// ── Projects API ──────────────────────────────────────────────────────────────
+
+app.post('/api/projects', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    const db = c.env.DB
+    const maxOrder = await db.prepare('SELECT MAX(display_order) as max_order FROM projects').first()
+    const newOrder = ((maxOrder as any)?.max_order || 0) + 1
+    const result = await db.prepare(
+      `INSERT INTO projects (title, slug, category, location, year, description, short_desc, status, is_featured, display_order, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+    ).bind(
+      body.title, body.slug, body.category || 'Residential',
+      body.location || null, body.year || null,
+      body.description || null, body.short_desc || null,
+      body.status || 'published', body.is_featured ? 1 : 0, newOrder
+    ).run()
+    return c.json({ success: true, id: result.meta.last_row_id })
+  } catch (e: any) {
+    return c.json({ error: e.message || 'Failed to create project' }, 500)
+  }
+})
+
+app.put('/api/projects/:id', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    await c.env.DB.prepare(
+      `UPDATE projects SET title=?, slug=?, category=?, location=?, year=?, description=?, short_desc=?,
+       status=?, is_featured=?, updated_at=datetime('now') WHERE id=?`
+    ).bind(
+      body.title, body.slug, body.category || 'Residential',
+      body.location || null, body.year || null,
+      body.description || null, body.short_desc || null,
+      body.status || 'published', body.is_featured ? 1 : 0,
+      c.req.param('id')
+    ).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: e.message || 'Failed to update project' }, 500)
+  }
+})
+
+app.delete('/api/projects/:id', apiAuth, async (c) => {
+  try {
+    await c.env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to delete project' }, 500)
+  }
+})
+
+// Project Images API
+app.post('/api/projects/:id/images', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    const projectId = c.req.param('id')
+    const db = c.env.DB
+    const maxOrder = await db.prepare(
+      'SELECT MAX(display_order) as max_order FROM project_images WHERE project_id=?'
+    ).bind(projectId).first()
+    const newOrder = ((maxOrder as any)?.max_order || 0) + 1
+
+    // If setting as cover, clear existing covers first
+    if (body.is_cover) {
+      await db.prepare('UPDATE project_images SET is_cover=0 WHERE project_id=?').bind(projectId).run()
+    }
+
+    const result = await db.prepare(
+      `INSERT INTO project_images (project_id, image_url, caption, alt_text, is_cover, display_order)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(projectId, body.image_url, body.caption || null, body.alt_text || null, body.is_cover ? 1 : 0, newOrder).run()
+    return c.json({ success: true, id: result.meta.last_row_id })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to add image' }, 500)
+  }
+})
+
+app.put('/api/project-images/:id', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    const db = c.env.DB
+    // If setting as cover, clear existing covers for this project first
+    if (body.is_cover && body.project_id) {
+      await db.prepare('UPDATE project_images SET is_cover=0 WHERE project_id=?').bind(body.project_id).run()
+    }
+    await db.prepare(
+      'UPDATE project_images SET caption=?, alt_text=?, is_cover=? WHERE id=?'
+    ).bind(body.caption || null, body.alt_text || null, body.is_cover ? 1 : 0, c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to update image' }, 500)
+  }
+})
+
+app.put('/api/project-images/:id/cover', apiAuth, async (c) => {
+  try {
+    const { project_id } = await c.req.json()
+    const db = c.env.DB
+    await db.prepare('UPDATE project_images SET is_cover=0 WHERE project_id=?').bind(project_id).run()
+    await db.prepare('UPDATE project_images SET is_cover=1 WHERE id=?').bind(c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to set cover' }, 500)
+  }
+})
+
+app.delete('/api/project-images/:id', apiAuth, async (c) => {
+  try {
+    await c.env.DB.prepare('DELETE FROM project_images WHERE id=?').bind(c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to delete image' }, 500)
+  }
+})
+
+app.put('/api/projects/:id/images/reorder', apiAuth, async (c) => {
+  try {
+    const { order } = await c.req.json()
+    const db = c.env.DB
+    const stmt = db.prepare('UPDATE project_images SET display_order=? WHERE id=?')
+    for (const item of order) {
+      await stmt.bind(item.display_order, item.id).run()
+    }
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to reorder' }, 500)
+  }
+})
+
+// ── Gallery API ───────────────────────────────────────────────────────────────
+
+app.post('/api/gallery', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    const db = c.env.DB
+    const maxOrder = await db.prepare('SELECT MAX(display_order) as max_order FROM gallery_images').first()
+    const newOrder = ((maxOrder as any)?.max_order || 0) + 1
+    const result = await db.prepare(
+      `INSERT INTO gallery_images (image_url, caption, alt_text, category, is_featured, display_order)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(body.image_url, body.caption || null, body.alt_text || null, body.category || 'General', body.is_featured ? 1 : 0, newOrder).run()
+    return c.json({ success: true, id: result.meta.last_row_id })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to add gallery image' }, 500)
+  }
+})
+
+app.put('/api/gallery/:id', apiAuth, async (c) => {
+  try {
+    const body = await c.req.json()
+    await c.env.DB.prepare(
+      'UPDATE gallery_images SET image_url=?, caption=?, alt_text=?, category=?, is_featured=? WHERE id=?'
+    ).bind(body.image_url, body.caption || null, body.alt_text || null, body.category || 'General', body.is_featured ? 1 : 0, c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to update gallery image' }, 500)
+  }
+})
+
+app.delete('/api/gallery/:id', apiAuth, async (c) => {
+  try {
+    await c.env.DB.prepare('DELETE FROM gallery_images WHERE id=?').bind(c.req.param('id')).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to delete gallery image' }, 500)
+  }
+})
+
+app.put('/api/gallery/reorder', apiAuth, async (c) => {
+  try {
+    const { order } = await c.req.json()
+    const db = c.env.DB
+    const stmt = db.prepare('UPDATE gallery_images SET display_order=? WHERE id=?')
+    for (const item of order) {
+      await stmt.bind(item.display_order, item.id).run()
+    }
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ error: 'Failed to reorder gallery' }, 500)
   }
 })
 

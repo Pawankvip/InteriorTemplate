@@ -4,6 +4,22 @@ type Bindings = { DB: D1Database }
 
 const app = new Hono<{ Bindings: Bindings }>()
 
+// Public API: Get project detail with images (used by project modal on homepage)
+app.get('/project/:id', async (c) => {
+  try {
+    const db = c.env.DB
+    const id = c.req.param('id')
+    const [project, images] = await Promise.all([
+      db.prepare("SELECT * FROM projects WHERE id = ? AND status = 'published'").bind(id).first(),
+      db.prepare('SELECT * FROM project_images WHERE project_id = ? ORDER BY display_order ASC').bind(id).all()
+    ])
+    if (!project) return c.json({ error: 'Not found' }, 404)
+    return c.json({ project, images: images.results || [] })
+  } catch (e) {
+    return c.json({ error: 'Server error' }, 500)
+  }
+})
+
 app.post('/contact', async (c) => {
   try {
     const body = await c.req.json()

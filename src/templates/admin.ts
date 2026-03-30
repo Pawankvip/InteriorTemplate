@@ -1,6 +1,6 @@
 // ── Shared admin layout ───────────────────────────────────────────────────────
 
-function adminLayout(title: string, content: string, user: { name: string; email: string } | null = null): string {
+export function adminLayout(title: string, content: string, user: { name: string; email: string } | null = null): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -107,7 +107,9 @@ function adminLayout(title: string, content: string, user: { name: string; email
     <nav class="py-4">
       <p class="text-stone-600 text-xs font-semibold uppercase tracking-widest px-8 py-2 mb-1">Main</p>
       <a href="/admin/dashboard" class="nav-item ${title === 'Dashboard' ? 'active' : ''}"><i class="fas fa-home"></i>Dashboard</a>
-      <a href="/admin/sections" class="nav-item ${title === 'Sections' || title === 'Edit Section' || title === 'New Section' ? 'active' : ''}"><i class="fas fa-layer-group"></i>Sections</a>
+      <a href="/admin/sections" class="nav-item ${title === 'Sections' || title === 'Edit Section' || title === 'New Section' || title === 'Images' ? 'active' : ''}"><i class="fas fa-layer-group"></i>Sections</a>
+      <a href="/admin/projects" class="nav-item ${title === 'Projects' || title === 'New Project' || title === 'Edit Project' || title === 'Project Images' ? 'active' : ''}"><i class="fas fa-folder-open"></i>Projects</a>
+      <a href="/admin/gallery" class="nav-item ${title === 'Gallery' ? 'active' : ''}"><i class="fas fa-images"></i>Gallery</a>
       <a href="/admin/messages" class="nav-item ${title === 'Messages' ? 'active' : ''}"><i class="fas fa-envelope"></i>Messages <span id="sidebar-badge" class="ml-auto bg-gold text-white text-xs rounded-full px-2 hidden">0</span></a>
       <p class="text-stone-600 text-xs font-semibold uppercase tracking-widest px-8 py-2 mb-1 mt-3">Config</p>
       <a href="/admin/settings" class="nav-item ${title === 'Settings' ? 'active' : ''}"><i class="fas fa-cog"></i>Site Settings</a>
@@ -255,18 +257,26 @@ export function adminLoginPage(error: string = ''): string {
 export function adminDashboardPage(user: any, stats: any, recentMessages: any[]): string {
   const content = `
   <!-- Stats -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+  <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
     <div class="stat-card">
       <div class="stat-icon bg-blue-50"><i class="fas fa-layer-group text-blue-500"></i></div>
-      <div><p class="text-2xl font-semibold text-stone-800">${stats.sections}</p><p class="text-xs text-stone-500 mt-0.5">Total Sections</p></div>
+      <div><p class="text-2xl font-semibold text-stone-800">${stats.sections}</p><p class="text-xs text-stone-500 mt-0.5">Sections</p></div>
     </div>
     <div class="stat-card">
       <div class="stat-icon bg-green-50"><i class="fas fa-check-circle text-green-500"></i></div>
       <div><p class="text-2xl font-semibold text-stone-800">${stats.published}</p><p class="text-xs text-stone-500 mt-0.5">Published</p></div>
     </div>
     <div class="stat-card">
-      <div class="stat-icon bg-amber-50"><i class="fas fa-images text-amber-500"></i></div>
-      <div><p class="text-2xl font-semibold text-stone-800">${stats.images}</p><p class="text-xs text-stone-500 mt-0.5">Total Images</p></div>
+      <div class="stat-icon bg-amber-50"><i class="fas fa-folder-open text-amber-500"></i></div>
+      <div><p class="text-2xl font-semibold text-stone-800">${stats.projects}</p><p class="text-xs text-stone-500 mt-0.5">Projects</p></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-rose-50"><i class="fas fa-images text-rose-500"></i></div>
+      <div><p class="text-2xl font-semibold text-stone-800">${stats.galleryImages}</p><p class="text-xs text-stone-500 mt-0.5">Gallery Images</p></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon bg-stone-100"><i class="fas fa-photo-video text-stone-500"></i></div>
+      <div><p class="text-2xl font-semibold text-stone-800">${stats.images}</p><p class="text-xs text-stone-500 mt-0.5">Section Images</p></div>
     </div>
     <div class="stat-card">
       <div class="stat-icon bg-purple-50"><i class="fas fa-envelope text-purple-500"></i></div>
@@ -281,19 +291,23 @@ export function adminDashboardPage(user: any, stats: any, recentMessages: any[])
       <div class="space-y-2">
         <a href="/admin/sections/new" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
           <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-plus text-stone-600 text-xs"></i></div>
-          Create New Section
+          New Section
         </a>
-        <a href="/admin/sections" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
-          <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-list text-stone-600 text-xs"></i></div>
-          Manage Sections
+        <a href="/admin/projects/new" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
+          <div class="w-8 h-8 rounded bg-amber-50 flex items-center justify-center"><i class="fas fa-folder-plus text-amber-500 text-xs"></i></div>
+          New Project
+        </a>
+        <a href="/admin/projects" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
+          <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-folder-open text-stone-600 text-xs"></i></div>
+          Manage Projects
+        </a>
+        <a href="/admin/gallery" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
+          <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-images text-stone-600 text-xs"></i></div>
+          Manage Gallery
         </a>
         <a href="/admin/messages" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
           <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-inbox text-stone-600 text-xs"></i></div>
           View Messages ${stats.unreadMessages > 0 ? `<span class="ml-auto bg-gold text-white text-xs rounded-full px-2 py-0.5">${stats.unreadMessages}</span>` : ''}
-        </a>
-        <a href="/admin/settings" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
-          <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-cog text-stone-600 text-xs"></i></div>
-          Site Settings
         </a>
         <a href="/" target="_blank" class="flex items-center gap-3 p-3 rounded-lg hover:bg-stone-50 transition-colors text-sm text-stone-600 hover:text-stone-900">
           <div class="w-8 h-8 rounded bg-stone-100 flex items-center justify-center"><i class="fas fa-eye text-stone-600 text-xs"></i></div>

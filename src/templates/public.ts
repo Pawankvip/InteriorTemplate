@@ -385,35 +385,124 @@ function renderServices(section: any): string {
 }
 
 function renderProjects(section: any): string {
-  const images = section.images
-  if (!images.length) return `<section id="projects" class="py-24 bg-white"><div class="max-w-7xl mx-auto px-6 text-center py-20 text-stone-400">No projects yet.</div></section>`
+  const projects = section.projects || []
+  if (!projects.length) return `<section id="projects" class="py-24 bg-white"><div class="max-w-7xl mx-auto px-6 text-center py-20 text-stone-400">No projects yet.</div></section>`
 
-  const lbImages = JSON.stringify(images.map((img: any) => ({ src: img.image_url, alt: img.alt_text || '', caption: img.caption || '' })))
+  // Get unique categories for filter
+  const categories = [...new Set(projects.map((p: any) => p.category).filter(Boolean))] as string[]
 
   return `
   <section id="projects" class="py-24 lg:py-32 bg-white">
     <div class="max-w-7xl mx-auto px-6 lg:px-8">
-      <div class="text-center mb-16 reveal">
+      <div class="text-center mb-10 reveal">
         <p class="text-xs tracking-widest uppercase text-gold mb-4 font-light">Our Portfolio</p>
         <h2 class="font-serif text-4xl lg:text-5xl font-light text-stone-800 mb-4">${section.title}</h2>
         <div class="w-16 h-0.5 bg-gold mx-auto my-5"></div>
         ${section.description ? `<p class="text-stone-500 font-light max-w-2xl mx-auto leading-relaxed">${section.description}</p>` : ''}
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        ${images.map((img: any, i: number) => `
-          <div class="project-card relative cursor-pointer reveal group" onclick='openLightbox(${lbImages}, ${i})'>
-            <img src="${img.image_url}" alt="${img.alt_text || img.caption || 'Project'}" class="w-full h-64 lg:h-72 object-cover">
-            <div class="project-overlay absolute inset-0 flex items-end p-5">
-              <div class="text-white">
-                ${img.caption ? `<p class="font-serif text-lg font-light">${img.caption}</p>` : ''}
-                <p class="text-xs tracking-widest uppercase text-gold mt-1 font-light">View Project</p>
+
+      ${categories.length > 1 ? `
+      <div class="flex gap-2 justify-center flex-wrap mb-10 reveal">
+        <button onclick="filterProjects('all')" class="proj-filter active px-4 py-1.5 text-xs tracking-widest uppercase border border-stone-300 text-stone-600 hover:border-stone-800 hover:text-stone-800 transition-all" data-cat="all">All</button>
+        ${categories.map((cat: string) => `<button onclick="filterProjects('${cat.replace(/'/g, "\\'")}')" class="proj-filter px-4 py-1.5 text-xs tracking-widest uppercase border border-stone-300 text-stone-600 hover:border-stone-800 hover:text-stone-800 transition-all" data-cat="${cat}">${cat}</button>`).join('')}
+      </div>` : ''}
+
+      <div id="projects-public-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        ${projects.map((p: any, i: number) => {
+          const coverImg = p.cover_url || p.first_image_url || 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=800&q=80'
+          return `
+          <div class="project-public-card project-card reveal cursor-pointer" data-cat="${p.category || ''}" onclick="openProjectModal(${p.id})" style="animation-delay:${i * 0.07}s">
+            <div class="relative overflow-hidden h-64 lg:h-72">
+              <img src="${coverImg}" alt="${p.title}" class="w-full h-full object-cover">
+              <div class="project-overlay absolute inset-0 flex flex-col justify-end p-5">
+                <span class="text-xs tracking-widest uppercase text-gold font-light mb-1">${p.category}${p.year ? ' · ' + p.year : ''}</span>
+                <p class="font-serif text-xl text-white font-light">${p.title}</p>
+                ${p.location ? `<p class="text-stone-300 text-xs font-light mt-1">${p.location}</p>` : ''}
+                <p class="text-xs tracking-widest uppercase text-gold mt-2 font-light flex items-center gap-1"><i class="fas fa-arrow-right text-xs"></i>View Project</p>
               </div>
             </div>
-          </div>
-        `).join('')}
+            ${p.is_featured ? `<div class="absolute top-3 right-3 bg-gold/90 text-white text-xs px-2 py-0.5 rounded-full"><i class="fas fa-star mr-1 text-xs"></i>Featured</div>` : ''}
+          </div>`
+        }).join('')}
       </div>
     </div>
-  </section>`
+  </section>
+
+  <!-- Project Modal (lightbox-style detail view) -->
+  <div id="project-modal" class="lightbox" onclick="closeProjectModal()">
+    <button onclick="closeProjectModal()" class="absolute top-5 right-5 text-white text-2xl z-50 hover:text-gold transition-colors w-10 h-10 flex items-center justify-center bg-black/30 rounded-full"><i class="fas fa-times"></i></button>
+    <div class="w-full max-w-4xl max-h-[92vh] overflow-y-auto bg-white rounded-xl mx-4 relative" onclick="event.stopPropagation()" id="project-modal-content">
+      <div id="project-modal-body" class="p-0">
+        <div class="flex items-center justify-center h-48 text-stone-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    .proj-filter.active { background: #1c1917; color: #fff; border-color: #1c1917; }
+    .project-public-card { position: relative; }
+  </style>
+
+  <script>
+    // Category filter
+    function filterProjects(cat) {
+      document.querySelectorAll('.proj-filter').forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+      document.querySelectorAll('.project-public-card').forEach(card => {
+        card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
+      });
+    }
+
+    // Pre-load project data
+    const projectsData = ${JSON.stringify(projects.map((p: any) => ({
+      id: p.id, title: p.title, category: p.category, location: p.location, year: p.year,
+      description: p.description, short_desc: p.short_desc
+    })))};
+
+    async function openProjectModal(id) {
+      document.getElementById('project-modal').classList.add('active');
+      document.body.style.overflow = 'hidden';
+      // Fetch images for this project
+      try {
+        const res = await fetch('/api/project/' + id);
+        const data = await res.json();
+        renderProjectModal(data.project, data.images);
+      } catch(e) {
+        const p = projectsData.find(x => x.id === id);
+        renderProjectModal(p, []);
+      }
+    }
+
+    function renderProjectModal(p, images) {
+      if (!p) return;
+      const cover = images.find(i => i.is_cover) || images[0];
+      document.getElementById('project-modal-body').innerHTML = \`
+        \${cover ? \`<div class="relative h-72 md:h-96 overflow-hidden rounded-t-xl"><img src="\${cover.image_url}" alt="\${p.title}" class="w-full h-full object-cover"></div>\` : ''}
+        <div class="p-6 md:p-8">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <p class="text-xs tracking-widest uppercase text-gold font-light mb-1">\${p.category || ''}\${p.year ? ' · ' + p.year : ''}\${p.location ? ' · ' + p.location : ''}</p>
+              <h2 class="font-serif text-3xl font-light text-stone-800">\${p.title}</h2>
+            </div>
+          </div>
+          \${p.description ? \`<p class="text-stone-600 font-light leading-relaxed mb-6">\${p.description}</p>\` : ''}
+          \${images.length > 1 ? \`
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
+            \${images.map((img, i) => \`
+              <div class="overflow-hidden cursor-pointer" onclick="event.stopPropagation(); openLightbox(\${JSON.stringify(images.map(x=>({src:x.image_url,alt:x.alt_text||'',caption:x.caption||''})))}, \${i})">
+                <img src="\${img.image_url}" alt="\${img.alt_text || img.caption || ''}" class="w-full h-36 object-cover hover:scale-105 transition-transform duration-500">
+                \${img.caption ? \`<p class="text-xs text-stone-400 mt-1 px-0.5">\${img.caption}</p>\` : ''}
+              </div>
+            \`).join('')}
+          </div>\` : ''}
+        </div>
+      \`;
+    }
+
+    function closeProjectModal() {
+      document.getElementById('project-modal').classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  </script>`
 }
 
 function renderGallery(section: any): string {
@@ -421,26 +510,46 @@ function renderGallery(section: any): string {
   if (!images.length) return `<section id="gallery" class="py-24 bg-stone-50"><div class="max-w-7xl mx-auto px-6 text-center py-20 text-stone-400">No gallery images yet.</div></section>`
 
   const lbImages = JSON.stringify(images.map((img: any) => ({ src: img.image_url, alt: img.alt_text || '', caption: img.caption || '' })))
+  const categories = [...new Set(images.map((img: any) => img.category).filter(Boolean))] as string[]
 
   return `
   <section id="gallery" class="py-24 lg:py-32 bg-stone-50">
     <div class="max-w-7xl mx-auto px-6 lg:px-8">
-      <div class="text-center mb-16 reveal">
+      <div class="text-center mb-10 reveal">
         <p class="text-xs tracking-widest uppercase text-gold mb-4 font-light">Visual Inspiration</p>
         <h2 class="font-serif text-4xl lg:text-5xl font-light text-stone-800 mb-4">${section.title}</h2>
         <div class="w-16 h-0.5 bg-gold mx-auto my-5"></div>
         ${section.description ? `<p class="text-stone-500 font-light max-w-2xl mx-auto leading-relaxed">${section.description}</p>` : ''}
       </div>
-      <div class="gallery-grid reveal">
+
+      ${categories.length > 1 ? `
+      <div class="flex gap-2 justify-center flex-wrap mb-8 reveal">
+        <button onclick="filterGalleryPub('all')" class="gal-pub-filter active-gal px-4 py-1.5 text-xs tracking-widest uppercase border border-stone-300 text-stone-600 hover:border-stone-800 hover:text-stone-800 transition-all" data-cat="all">All</button>
+        ${categories.map((cat: string) => `<button onclick="filterGalleryPub('${cat.replace(/'/g, "\\'")}')" class="gal-pub-filter px-4 py-1.5 text-xs tracking-widest uppercase border border-stone-300 text-stone-600 hover:border-stone-800 hover:text-stone-800 transition-all" data-cat="${cat}">${cat}</button>`).join('')}
+      </div>` : ''}
+
+      <div id="gallery-public-grid" class="gallery-grid reveal">
         ${images.map((img: any, i: number) => `
-          <div class="gallery-item cursor-pointer" onclick='openLightbox(${lbImages}, ${i})'>
+          <div class="gallery-item cursor-pointer" data-cat="${img.category || ''}" onclick='openLightbox(${lbImages}, ${i})'>
             <img src="${img.image_url}" alt="${img.alt_text || img.caption || 'Gallery'}" loading="lazy">
             ${img.caption ? `<div class="px-2 py-2 text-xs text-stone-400 font-light">${img.caption}</div>` : ''}
           </div>
         `).join('')}
       </div>
     </div>
-  </section>`
+  </section>
+
+  <style>
+    .active-gal { background: #1c1917 !important; color: #fff !important; border-color: #1c1917 !important; }
+  </style>
+  <script>
+    function filterGalleryPub(cat) {
+      document.querySelectorAll('.gal-pub-filter').forEach(b => b.classList.toggle('active-gal', b.dataset.cat === cat));
+      document.querySelectorAll('#gallery-public-grid .gallery-item').forEach(item => {
+        item.style.display = (cat === 'all' || item.dataset.cat === cat) ? '' : 'none';
+      });
+    }
+  </script>`
 }
 
 function renderTestimonials(section: any): string {
